@@ -1,0 +1,636 @@
+<!-- ... existing code ... -->
+  .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .form-cell { height: 64px; border-radius: 14px; background: rgba(255,255,255,0.08); border: 2px solid var(--line); color: #fff; font-size: 16px; font-weight: 900; }
+  .form-cell.target { border-color: var(--gold); background: rgba(250,204,21,0.22); }
+  .form-cell.dummy { border-color: var(--red); background: rgba(244,63,94,0.28); color: #fecdd3; }
+  .form-cell.ok { border-color: var(--green); background: rgba(52,211,153,0.26); }
+  .form-cell.ng { border-color: var(--red); background: rgba(244,63,94,0.28); }
+  .form-stage-labels { display: grid; grid-template-columns: repeat(3, 1fr); font-size: 10px; font-weight: 800; color: var(--text-dim); margin-bottom: -4px; }
+
+  /* Moving Photo Target & Flash */
+  .photo-target { transition: width 0.2s, height 0.2s; touch-action: manipulation; }
+  .photo-flash {
+    position: absolute; inset: 0; background: #fff; pointer-events: none; z-index: 15;
+    animation: ttShutter 0.28s ease-out forwards;
+  }
+
+  /* Breathing Timing Bar */
+  .breath-gauge {
+    position: relative; width: 100%; height: 22px; border-radius: 999px;
+    background: rgba(255,255,255,0.09); border: 1.5px solid var(--line-strong);
+    overflow: hidden; margin: 12px 0 6px;
+  }
+  .breath-zone-good { position: absolute; top: 0; bottom: 0; left: 25%; width: 50%; background: rgba(52,211,153,0.26); }
+  .breath-zone-perfect { position: absolute; top: 0; bottom: 0; left: 40%; width: 20%; background: rgba(110,231,183,0.62); box-shadow: 0 0 12px rgba(110,231,183,0.6); }
+  .breath-cursor {
+    position: absolute; top: 2px; bottom: 2px; width: 10px; border-radius: 999px;
+    background: #fff; box-shadow: 0 0 12px #fff, 0 0 18px var(--cyan);
+    transform: translateX(-50%); left: 50%;
+  }
+  @keyframes gentleShake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+  .shake-soft { animation: gentleShake 0.26s ease; }
+
+  /* Solo Result Speech Bubble */
+  .solo-bubble {
+    position: relative; background: rgba(255,255,255,0.08);
+    border: 1.5px solid rgba(34,211,238,0.45); border-radius: 16px;
+    padding: 12px 14px; text-align: left; font-size: 13px; line-height: 1.55;
+    margin: 10px 0 12px;
+  }
+  .solo-bubble::before {
+    content: ""; position: absolute; top: -8px; left: 26px;
+    border-width: 0 8px 8px 8px; border-style: solid;
+    border-color: transparent transparent rgba(34,211,238,0.45) transparent;
+  }
+<!-- ... existing code ... -->
+<div id="modal-group-result" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modal-group-result')">
+  <div class="modal-box" style="text-align:center;">
+    <span class="badge b-gold">🎉 グループ活動クリア！</span>
+    <h2 id="gr-title" style="margin:8px 0 8px;font-size:20px;font-weight:900;"></h2>
+    <div id="gr-chips" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:10px;"></div>
+    <div id="gr-comments" class="list-scroll" style="max-height:180px;margin-bottom:12px;text-align:left;"></div>
+    <button class="btn-primary" style="width:100%;" onclick="closeModal('modal-group-result')">OK！最高！</button>
+  </div>
+</div>
+
+<div id="modal-solo-result" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('modal-solo-result')">
+  <div class="modal-box" style="text-align:center;">
+    <span class="badge b-pink">✨ ソロ活動完了！</span>
+    <h2 id="sr-title" style="margin:8px 0 6px;font-size:19px;font-weight:900;"></h2>
+    <div id="sr-member-meta" style="display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;"></div>
+    <div id="sr-chips" style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:6px;"></div>
+    <div class="solo-bubble">
+      <div id="sr-comment-head" style="font-size:11px;font-weight:900;color:var(--cyan);margin-bottom:4px;"></div>
+      <div id="sr-comment-body"></div>
+    </div>
+    <button class="btn-primary" style="width:100%;" onclick="closeModal('modal-solo-result')">OK！次も頑張ろう！</button>
+  </div>
+</div>
+<!-- ... existing code ... -->
+<div id="modal-taiko" class="modal-backdrop hidden">
+  <div class="modal-box" style="text-align:center;">
+    <span class="badge b-pink">🥁 ボイトレ＆ライブ音ゲー</span>
+    <h2 id="tk-title" style="margin:6px 0 4px;font-size:18px;font-weight:900;"></h2>
+    <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:900;margin:4px 0 2px;">
+      <span id="tk-progress-txt" style="color:#a7f3d0;">0 / 32</span>
+      <span id="tk-combo" style="color:var(--cyan);">0 COMBO</span>
+      <span id="tk-score" style="color:var(--gold);">0 pt</span>
+    </div>
+    <div class="bar-track" style="height:6px;margin-bottom:6px;"><div id="tk-progress-bar" class="bar-fill" style="width:0%;"></div></div>
+    <canvas id="tk-canvas" class="taiko-canvas" width="420" height="150"></canvas>
+    <div class="taiko-btns">
+      <button id="lane-btn-0" class="taiko-btn don" onclick="hitTaiko('don')">🔴 ドン (F)</button>
+      <button id="lane-btn-1" class="taiko-btn ka" onclick="hitTaiko('ka')">🔵 カッ (J)</button>
+    </div>
+    <button class="btn-ghost" style="width:100%;margin-top:8px;" onclick="abortTaiko()">中断する</button>
+  </div>
+</div>
+<!-- ... existing code ... -->
+<div id="modal-relax" class="modal-backdrop hidden">
+  <div class="modal-box" style="text-align:center;">
+    <span class="badge b-green">☕ 呼吸タイミング・ストレッチ</span>
+    <h2 style="margin:8px 0 4px;font-size:19px;font-weight:900;">光るバーが中央に来た瞬間にタップ！</h2>
+    <div style="display:flex;justify-content:space-between;font-size:12.5px;font-weight:900;margin:6px 0 2px;">
+      <span id="rx-round" style="color:var(--cyan);">1 / 5</span>
+      <span id="rx-score" style="color:var(--gold);">0 pt</span>
+    </div>
+    <div id="rx-circle" style="width:108px;height:108px;border-radius:50%;margin:10px auto 6px;background:radial-gradient(circle,#34d399,#059669);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;box-shadow:0 0 24px rgba(52,211,153,0.35);">吸って…</div>
+    <div class="breath-gauge">
+      <div class="breath-zone-good"></div>
+      <div class="breath-zone-perfect"></div>
+      <div id="rx-cursor" class="breath-cursor"></div>
+    </div>
+    <div id="rx-judge" style="font-size:13px;font-weight:900;color:var(--green);min-height:20px;margin-bottom:8px;">中央のミントゾーンでタップ！</div>
+    <button class="btn-cyan" style="width:100%;padding:14px;font-size:15px;" onclick="tapRelax()">🫧 今だ！深呼吸</button>
+    <button class="btn-ghost" style="width:100%;margin-top:8px;" onclick="abortRelax()">中断する</button>
+  </div>
+</div>
+<!-- ... existing code ... -->
+<div id="modal-formation" class="modal-backdrop hidden">
+  <div class="modal-box" style="text-align:center;">
+    <span class="badge b-violet">📐 フォーメーション反射トレ</span>
+    <h2 id="frm-title" style="margin:6px 0 4px;font-size:18px;font-weight:900;"></h2>
+    <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:900;margin:6px 0 2px;gap:4px;flex-wrap:wrap;">
+      <span id="frm-round" style="color:var(--cyan);">1 / 10</span>
+      <span id="frm-combo" style="color:var(--pink);">0 COMBO</span>
+      <span id="frm-avg" style="color:#a7f3d0;">-- ms</span>
+      <span id="frm-score" style="color:var(--gold);">0 pt</span>
+    </div>
+    <div class="timer-track"><div id="frm-tbar" class="timer-fill" style="width:100%;"></div></div>
+    <p id="frm-judge" style="font-size:13px;font-weight:800;margin:4px 0 6px;">⭐は素早くタップ！✕は触らない！</p>
+    <div class="form-stage-labels"><span>上段：後列</span><span>中段：中列</span><span>下段：前列</span></div>
+    <div id="frm-grid" class="form-grid"></div>
+    <button class="btn-ghost" style="width:100%;" onclick="abortFormation()">中断する</button>
+  </div>
+</div>
+<!-- ... existing code ... -->
+const STAGES = [
+  { rank:1, minLv:1, minFans:0, minWeek:1, name:'地下スタジオ＆モール期', desc:'まずは自主練とモールリリイベでファンを集めよう！',
+    weekdayPatterns:[['火','木'],['月','金'],['水','土'],['月','木'],['火','土'],['水','日']],
+    jobs:[
+      { id:'g_dance', ico:'💃', name:'自主練（ダンス）', kind:'dance', exp:55, fans:65, hpCost:12, desc:'4方向ステップ記憶 または ミラーダンス（自動選択）' },
+      { id:'g_mall',  ico:'🏬', name:'モール・リリイベ', kind:'live', exp:75, fans:160, hpCost:16, desc:'買い物客の足も止めるモールステージ（太鼓音ゲー）' },
+    ]},
+  { rank:2, minLv:3, minFans:450, minWeek:2, name:'ライブハウス期', desc:'全国ライブハウスを満員にするぞ！',
+    weekdayPatterns:[['火','木','土'],['月','水','金'],['月','木','日'],['火','金','日'],['水','木','土']],
+    jobs:[
+      { id:'g_lh',    ico:'🎸', name:'ライブハウス公演', kind:'live', exp:105, fans:290, hpCost:18, desc:'熱気MAXのフロア！（太鼓音ゲー）' },
+      { id:'g_talk',  ico:'🎤', name:'公開ラジオトーク', kind:'choice', exp:85, fans:210, hpCost:12, desc:'神回答でトレンド入り！（トーク3択）' },
+      { id:'g_form',  ico:'📐', name:'フォーメーション確認', kind:'formation', exp:95, fans:230, hpCost:14, desc:'高速反射で立ち位置を押さえろ！' },
+    ]},
+  { rank:3, minLv:6, minFans:1400, minWeek:3, name:'全国ホール期', desc:'テレビやSNSで一気に全国区へ！',
+    weekdayPatterns:[['月','水','金','日'],['火','木','土','日'],['月','火','木','土'],['月','水','木','金'],['火','水','金','土']],
+    jobs:[
+      { id:'g_tt',    ico:'📱', name:'グループTikTok LIVE', kind:'tiktok', exp:130, fans:480, hpCost:14, desc:'同時接続数を爆上げしよう！' },
+      { id:'g_var',   ico:'📺', name:'ゴールデンバラエティ', kind:'reflex', exp:140, fans:520, hpCost:16, desc:'反射神経で爪痕を残せ！' },
+      { id:'g_yonton',ico:'📞', name:'オンラインヨントン会', kind:'choice', exp:125, fans:450, hpCost:12, desc:'神対応でファンを笑顔に！' },
+      { id:'g_hall',  ico:'🎵', name:'全国ホール公演', kind:'live', exp:160, fans:620, hpCost:20, desc:'大歓声のホールライブ！（太鼓音ゲー）' },
+    ]},
+  { rank:4, minLv:10, minFans:3200, minWeek:4, name:'アリーナ期', desc:'EBiDANの頂点、夢のステージへ！',
+    weekdayPatterns:[['月','水','木','土','日'],['月','火','木','金','日'],['火','水','木','金','土'],['月','火','水','金','土']],
+    jobs:[
+      { id:'g_arena', ico:'🏟️', name:'アリーナワンマンLIVE', kind:'live', exp:210, fans:980, hpCost:22, desc:'伝説の夜を作ろう！（太鼓音ゲー）' },
+      { id:'g_dance2',ico:'🔥', name:'ドーム用ダンスリハ', kind:'dance', exp:180, fans:720, hpCost:18, desc:'超高速シンクロダンス！（自動選択）' },
+      { id:'g_form2', ico:'📐', name:'大型ステージ配置確認', kind:'formation', exp:170, fans:700, hpCost:16, desc:'超高速フォーメーション反射！' },
+      { id:'g_var2',  ico:'📺', name:'特番バラエティ出演', kind:'reflex', exp:175, fans:740, hpCost:16, desc:'反射神経で爆笑を取れ！' },
+      { id:'g_dome',  ico:'👑', name:'アリーナファイナル', kind:'live', exp:250, fans:1250, hpCost:24, desc:'夢のステージへ！（太鼓音ゲー）' },
+    ]},
+];
+<!-- ... existing code ... -->
+const SONGS = [
+  { id:'s1', title:'Starlight Express', bpm:'NORMAL', count:32, gap:650, pattern:[1,1,1,0.5,0.5,1,1,1.2,1,1,0.5,0.5,1,1,1,1.2] },
+  { id:'s2', title:'Neon Dreamer',      bpm:'UPBEAT', count:44, gap:540, pattern:[1,0.5,0.5,1,1,0.5,0.5,1.1,0.5,0.5,0.5,0.5,1,1,1,0.75] },
+  { id:'s3', title:'Midnight Parade',   bpm:'FAST',   count:56, gap:460, pattern:[1,0.5,0.5,0.5,0.5,1,0.75,0.75,0.5,0.5,0.5,0.5,1,1,0.5,0.5] },
+];
+<!-- ... existing code ... -->
+function ensureMemberData(id) {
+  if (!state.mData[id]) state.mData[id] = { lv:1, exp:0, fans:0, todayFans:0, hp:100, dance:30, vocal:30, talk:30, kirariPt:0 };
+  const md = state.mData[id];
+  if (typeof md.todayFans !== 'number') md.todayFans = 0;
+  if (typeof md.dance !== 'number') md.dance = 30;
+  if (typeof md.vocal !== 'number') md.vocal = 30;
+  if (typeof md.talk !== 'number') md.talk = 30;
+  if (typeof md.kirariPt !== 'number') md.kirariPt = 0;
+  return md;
+}
+function ensureWeekRotationState() {
+  if (!state) return;
+  if (typeof state.weekPatternIndex !== 'number') state.weekPatternIndex = 0;
+  if (typeof state.lastWeekdaysKey !== 'string') state.lastWeekdaysKey = '';
+}
+<!-- ... existing code ... -->
+function generateWeeklyEvents() {
+  ensureWeekRotationState();
+  const st = getCurrentStage();
+  state.stageRank = st.rank;
+  const patterns = st.weekdayPatterns || [['火','木']];
+  let idx = state.weekPatternIndex % patterns.length;
+  let chosen = patterns[idx];
+  if (patterns.length > 1 && chosen.join(',') === state.lastWeekdaysKey) {
+    idx = (idx + 1) % patterns.length;
+    chosen = patterns[idx];
+  }
+  state.lastWeekdaysKey = chosen.join(',');
+  state.weekPatternIndex = (idx + 1) % patterns.length;
+  state.groupEvents = st.jobs.map((j, i) => ({
+    ...j,
+    weekday: chosen[i] || chosen[chosen.length - 1],
+    uid: `ev_w${state.week}_${i}_${Date.now()}`,
+    done: false
+  }));
+}
+function getCurrentWeekdays() {
+  const days = [...new Set((state.groupEvents || []).map(e => e.weekday).filter(Boolean))];
+  return days.length ? days : (getCurrentStage().weekdayPatterns[0] || ['火','木']);
+}
+<!-- ... existing code ... -->
+function renderSchedule() {
+  const daysSince = (state.dayOffset - state.groupFormedOffset) + 1;
+  const st = getCurrentStage();
+  const todayWd = dayWeekdayChar(state.dayOffset);
+  const weekDays = getCurrentWeekdays();
+  setText('sched-formed-stamp', `活動${daysSince}日目`);
+  setText('sched-stage-desc', `${st.name}（今週の仕事曜日：${weekDays.join('・')}）｜${st.desc}`);
+
+  setHTML('sched-week-cal', WEEKDAYS.map(wd => {
+    const ev = state.groupEvents.find(e => e.weekday === wd);
+    const isToday = wd === todayWd;
+    const cls = ['week-cal-cell', isToday?'today':'', ev?(ev.done?'job-done':'job-pending'):''].filter(Boolean).join(' ');
+    const tagHtml = ev ? (ev.done ? `<span class="week-cal-tag" style="color:var(--green);">✅<br>完了</span>` : `<span class="week-cal-tag" style="color:#fbcfe8;">👥<br>仕事</span>`) : `<span class="week-cal-tag" style="color:var(--text-dim);">オフ</span>`;
+    return `<div class="${cls}"><span class="week-cal-wd">${wd}${isToday?'•':''}</span>${tagHtml}</div>`;
+  }).join(''));
+
+  const todayEvents = state.groupEvents.filter(e => e.weekday === todayWd);
+  if (!todayEvents.length) {
+    setHTML('sched-jobs', `<div style="background:rgba(255,255,255,0.04);border:1.5px dashed var(--line);border-radius:14px;padding:18px 14px;text-align:center;">
+      <div style="font-size:22px;margin-bottom:4px;">☕</div>
+      <div style="font-size:13.5px;font-weight:900;color:#e2e8f0;">本日はオフ日です（グループ仕事なし）</div>
+      <div style="font-size:11.5px;color:var(--text-dim);margin-top:4px;">今週のグループ仕事曜日：${weekDays.join('・')}</div>
+    </div>`);
+    return;
+  }
+<!-- ... existing code ... -->
+const SOLO_COMMENTS = {
+  dance: {
+    high: ['「身体がめちゃくちゃ軽くて、過去一のキレ出たよ！見ててくれた？」', '「ステップ完璧にハマった！次のステージで絶対みんなを圧倒するぞ🔥」'],
+    mid:  ['「いい汗かいた〜！{act}、確実に成長してる実感あるよ！」', '「細かい音取りもう少し磨きたいな。でも楽しかった！」'],
+    low:  ['「くぅ〜、ちょっとズレちゃった！次は絶対ノーミスで決めてみせる！」', '「悔しいけどこれも練習！ストレッチしてまた挑戦するね」'],
+  },
+  live: {
+    high: ['「リズムも声もバッチリ噛み合った！最高に気持ちよかったよ〜🎤」', '「今日の仕上がり神レベル！{group}のライブ楽しみにしてて！」'],
+    mid:  ['「{act}お疲れさま！いいリズム感つかめてきた気がする！」', '「歌うのってやっぱり楽しいね。もっと表現力上げていきたいな」'],
+    low:  ['「ちょっと力入っちゃったかも…！次はリラックスして歌い切るぞ」', '「悔しいところあったけど、絶対に本番までには仕上げてくる！」'],
+  },
+  choice: {
+    high: ['「今日の受け答え、我ながら神回答だった気がする！褒めて〜✨」', '「ファンにもスタッフさんにも笑顔になってもらえて嬉しかったよ！」'],
+    mid:  ['「{act}楽しかった！自分の言葉でちゃんと伝えられたと思う！」', '「次はこの経験活かして、もっと面白いトーク目指すね」'],
+    low:  ['「うわ〜、もう少し上手いこと言いたかったな…反省！」', '「次は緊張せずにもっと自分らしく話せるように頑張る！」'],
+  },
+  tiktok: {
+    high: ['「コメントもハートも止まらなくて幸せすぎた！スクショ宝物にしてね📱💖」', '「みんなのおかげで大盛り上がりだったよ！またすぐ配信するね〜」'],
+    mid:  ['「{act}来てくれてありがとう！みんなのコメント全部元気出るよ〜」', '「画面越しでもみんなの笑顔が見えた気がしたよ😊」'],
+    low:  ['「ちょっと焦っちゃった場面もあったけど、来てくれて本当にありがとう！」', '「次はもっとスムーズに神対応できるようにリベンジ配信するぞ！」'],
+  },
+  rest: {
+    high: ['「呼吸が整って身体ポカポカ！体力フル回復したよ〜☕✨」', '「めちゃくちゃスッキリした！これで明日も全力で駆け抜けられる！」'],
+    mid:  ['「いいリフレッシュになった〜！深呼吸って大事だね」', '「ちょっと休んで元気戻ってきたよ。無理せず頑張るね」'],
+    low:  ['「ストレッチして少し落ち着いたよ。今日もちゃんと早く寝るね！」', '「ゆっくり息を整えて、明日に備えるよ〜」'],
+  },
+  uchiwa: {
+    high: ['「うちわファンサ全部バッチリ決まった！画面の前の君にも届いた？💖」', '「コメント欄も大盛り上がりで楽しすぎたよ〜！」'],
+    mid:  ['「{act}いい感じに撮れたよ！アップされるの楽しみにしててね！」', '「いろんなポーズできて楽しかった！また企画したいな」'],
+    low:  ['「ちょっと焦ってポーズ迷っちゃったw 次はもっとキレッキレでやるね！」', '「次はもっとたくさんのリクエストに応えられるようにするぞ！」'],
+  },
+  photo: {
+    high: ['「カメラマンさんに『最高！』って褒められたよ📸✨ 仕上がりが楽しみ！」', '「動くシャッターチャンス全部バッチリ決めた！神ショット連発だよ！」'],
+    mid:  ['「{act}すごく楽しかった！いい表情たくさん撮れたと思う！」', '「光の当たり方も綺麗で、雰囲気ある写真になってるはず〜」'],
+    low:  ['「ちょっとタイミング外しちゃったカットもあったけど、次はバッチリ決めるね！」', '「表情のバリエーションもっと増やしたいな。次回リベンジ！」'],
+  },
+  reflex: {
+    high: ['「反射神経冴えわたってた！収録中もスタジオ爆笑だったよ〜📺」', '「バッチリ爪痕残せた気がする！オンエア楽しみにしててね！」'],
+    mid:  ['「{act}めっちゃ刺激的だった！バラエティもっと出たいな〜」', '「瞬発力鍛えられた気がする！いい経験になったよ」'],
+    low:  ['「ダミーに引っかかっちゃった〜！悔しいから次は絶対騙されないぞ！」', '「一瞬の判断って難しいね…！次はもっと集中していくよ」'],
+  },
+};
+function getSoloComment(act, memberName, pt) {
+  const cat = act.type === 'choice' ? 'choice' : (SOLO_COMMENTS[act.type] ? act.type : 'choice');
+  const tier = pt >= 260 ? 'high' : (pt >= 90 ? 'mid' : 'low');
+  const list = SOLO_COMMENTS[cat][tier];
+  const tpl = list[Math.floor(Math.random() * list.length)];
+  return tpl.replace(/\{act\}/g, act.name).replace(/\{group\}/g, state.groupName).replace(/\{m\}/g, memberName);
+}
+
+function runSoloAction(memberId, actId) {
+  if (state.todaySoloDone[memberId]) { showToast('このメンバーのソロ予定は本日完了済みです！（1日1回まで）'); return; }
+  const act = SOLO_ACTIONS.find(a => a.id === actId); if (!act) return;
+  SFX.click(); lastPenaltyPt = 0;
+  const finish = (pt, customHpDelta) => {
+    state.todaySoloDone[memberId] = act.name;
+    const m = MEMBER_MAP[memberId] || { name:'メンバー', g:'' };
+    const g = GROUP_MAP[m.g] || { name:state.groupName, color:'#ff4fa3' };
+    const mName = m.name;
+    const mdBefore = ensureMemberData(memberId);
+    const prevLv = mdBefore.lv;
+    const effHpCost = (typeof customHpDelta === 'number') ? customHpDelta : act.hpCost;
+    state.todaySoloLogs.push({ date: `${todayStamp()}（活動${(state.dayOffset-state.groupFormedOffset)+1}日目）`, memberId, memberName: mName, actName: act.name, pt });
+    const statKey = (act.type==='dance') ? 'dance' : (act.type==='live') ? 'vocal' : (act.type==='choice'||act.type==='tiktok'||act.type==='uchiwa'||act.type==='reflex') ? 'talk' : '';
+    const gainExp = Math.max(5, act.exp + Math.round(pt/10));
+    const gainFans = Math.max(0, act.fans + Math.round(pt/5));
+    const statLabel = statKey==='dance'?'💃ダンス':statKey==='vocal'?'🎤ボーカル':statKey==='talk'?'🗣️トーク':'✨全ステータス';
+    grantMemberExp(memberId, gainExp, gainFans, effHpCost, statKey);
+    grantGroupExp(Math.round(act.exp * 0.4), Math.round(act.fans * 0.5));
+    const mdAfter = ensureMemberData(memberId);
+    const lvUp = mdAfter.lv > prevLv;
+    const pen = lastPenaltyPt;
+    addDiary(`✨ ${mName} ソロ「${act.name}」完了（${pt>=0?'+':''}${pt}pt${pen>0?` / 減点-${pen}pt`:''}）`, 'auto', '#成長記録');
+    lastPenaltyPt = 0; save(); renderAll();
+
+    // Rich solo result modal with member comment
+    const comment = getSoloComment(act, mName, pt);
+    setText('sr-title', `${act.ico} ${mName}「${act.name}」完了！`);
+    setHTML('sr-member-meta', `<span class="g-tag" style="background:${g.color}">${g.name}</span> ${getRoleBadgesHtml(memberId)} <span class="badge b-cyan">Lv.${mdAfter.lv}</span>`);
+    setHTML('sr-chips', `
+      <span class="badge b-pink">${pt>=0?'+':''}${pt}pt</span>
+      <span class="badge b-cyan">EXP +${gainExp}</span>
+      <span class="badge b-gold">ファン +${gainFans}</span>
+      <span class="badge ${effHpCost<=0?'b-green':'b-violet'}">体力 ${effHpCost<=0?'+'+(-effHpCost):'-'+effHpCost}</span>
+      <span class="badge b-green">${statLabel} UP</span>
+      ${lvUp?`<span class="badge b-gold">🌟 Lv.${mdAfter.lv} UP!</span>`:''}
+      ${pen>0?`<span class="badge b-red">減点 -${pen}pt</span>`:''}
+    `);
+    setText('sr-comment-head', `💬 ${mName}からの一言`);
+    setText('sr-comment-body', comment);
+    SFX.ok();
+    openModal('modal-solo-result');
+  };
+  if (act.type === 'live') openSongPicker(`${act.ico} ${act.name}`, finish);
+  else if (act.type === 'dance') startRandomDanceGame(`${act.ico} ${act.name}`, finish);
+  else if (act.type === 'choice') startChoiceGame(`${act.ico} ${act.name}`, 3 + Math.floor(Math.random()*2), finish);
+  else if (act.type === 'tiktok') startTikTokGame(`${act.ico} ${act.name}`, finish, memberId);
+  else if (act.type === 'rest') startRelaxGame(finish);
+  else if (act.type === 'uchiwa') startUchiwaGame(`${act.ico} ${act.name}`, finish);
+  else if (act.type === 'photo') startPhotoGame(`${act.ico} ${act.name}`, finish, act.id);
+  else if (act.type === 'reflex') startReflexGame(`${act.ico} ${act.name}`, 4, finish);
+}
+<!-- ... existing code ... -->
+function nextDay(force=false) {
+  if (!force) {
+    const rep = getIncompleteReport();
+    if (rep.totalCount > 0) { openIncompleteWarning('本日の未完了の活動が残っています。このまま次の日へ進みますか？', 'このまま次の日へ', () => nextDay(true)); return; }
+  }
+  SFX.click();
+  const prevDate = `${todayStamp()}（活動${(state.dayOffset-state.groupFormedOffset)+1}日目）`;
+  const mdEntry = createRandomMemberDiary(prevDate);
+  archiveTodaySoloToYesterday();
+  state.dayOffset++; state.day++;
+  if (state.day > 7) {
+    state.week++; state.day = 1; generateWeeklyEvents();
+    const wds = getCurrentWeekdays().join('・');
+    addDiary(`📅 第${state.week}週スタート！今週の仕事曜日：${wds}`, 'auto', '#成長記録');
+    showToast(`📅 第${state.week}週！今週の仕事曜日：${wds}`);
+  }
+  state.hp = Math.min(100, state.hp + 20);
+  pushRandomFanOpener(); save(); renderAll(); showMemberDiaryNotice(mdEntry);
+}
+
+function nextWeek(force=false) {
+  if (!force) {
+    const rep = getIncompleteReport();
+    if (rep.totalCount > 0) { openIncompleteWarning('今週の未完了の活動が残っています。このまま次の週へ進みますか？', 'このまま次の週へ', () => nextWeek(true)); return; }
+  }
+  SFX.click();
+  const prevDate = `${todayStamp()}（活動${(state.dayOffset-state.groupFormedOffset)+1}日目）`;
+  const mdEntry = createRandomMemberDiary(prevDate);
+  archiveTodaySoloToYesterday();
+  state.dayOffset += (8 - state.day); state.week++; state.day = 1; state.hp = Math.min(100, state.hp + 35);
+  generateWeeklyEvents(); pushRandomFanOpener();
+  const wds = getCurrentWeekdays().join('・');
+  addDiary(`📅 第${state.week}週スタート！今週の仕事曜日：${wds}`, 'auto', '#成長記録');
+  showToast(`📅 第${state.week}週！今週の仕事曜日：${wds}`);
+  save(); renderAll(); showMemberDiaryNotice(mdEntry);
+}
+<!-- ... existing code ... -->
+let tk = null, tkRaf = null;
+function startTaikoGame(title, song, onFinish) {
+  const notes = [];
+  let cursor = 1100;
+  const pat = song.pattern || [1];
+  for (let i = 0; i < song.count; i++) {
+    const isAlt = (i % 4 === 2 || i % 4 === 3);
+    const kind = isAlt ? (i % 2 === 0 ? 'ka' : 'don') : (Math.random() < 0.55 ? 'don' : 'ka');
+    notes.push({ time: cursor, kind, hit: false });
+    cursor += song.gap * pat[i % pat.length];
+  }
+  const endTime = cursor + 900;
+  tk = { notes, start: performance.now(), score: 0, combo: 0, great:0, good:0, miss:0, total:song.count, judge:'', judgeT:0, endTime, done:false, onFinish };
+  setText('tk-title', title); setText('tk-combo','0 COMBO'); setText('tk-score','0 pt');
+  setText('tk-progress-txt', `0 / ${song.count}`);
+  const pb = $('tk-progress-bar'); if (pb) pb.style.width = '0%';
+  openModal('modal-taiko');
+  const loop = () => {
+    if (!tk || tk.done) return;
+    const now = performance.now() - tk.start, c = $('tk-canvas'), ctx = c.getContext('2d');
+    ctx.clearRect(0,0,c.width,c.height);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(0, 42, c.width, 66);
+    ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(82, 75, 24, 0, Math.PI*2); ctx.stroke();
+    let resolved = 0;
+    tk.notes.forEach(n => {
+      if (n.hit) { resolved++; return; }
+      const x = 82 + (n.time - now) * 0.28;
+      if (x < -30 || x > c.width + 30) {
+        if (now - n.time > 260) { n.hit = true; resolved++; tk.miss++; tk.combo = 0; tk.score -= 25; tk.judge = 'MISS -25'; tk.judgeT = now + 400; triggerPenalty(25,'MISS!'); }
+        return;
+      }
+      ctx.fillStyle = n.kind==='don' ? '#f43f5e' : '#0ea5e9'; ctx.beginPath(); ctx.arc(x, 75, 20, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      if (now - n.time > 260) { n.hit = true; resolved++; tk.miss++; tk.combo = 0; tk.score -= 25; tk.judge = 'MISS -25'; tk.judgeT = now + 400; triggerPenalty(25,'MISS!'); }
+    });
+    if (tk.judgeT > now) { ctx.fillStyle='#facc15'; ctx.font='900 20px sans-serif'; ctx.fillText(tk.judge, 175, 32); }
+    setText('tk-combo', `${tk.combo} COMBO`); setText('tk-score', `${tk.score} pt`);
+    setText('tk-progress-txt', `${resolved} / ${tk.total}`);
+    if (pb) pb.style.width = `${Math.min(100, (now / tk.endTime) * 100)}%`;
+    if (now > tk.endTime) {
+      tk.done = true;
+      showToast(`🥁 結果：GREAT ${tk.great} / GOOD ${tk.good} / MISS ${tk.miss}`);
+      const cb=tk.onFinish, sc=tk.score; tk=null; closeModal('modal-taiko'); cb(sc); return;
+    }
+    tkRaf = requestAnimationFrame(loop);
+  };
+  tkRaf = requestAnimationFrame(loop);
+}
+function hitTaiko(kind) {
+  if (!tk || tk.done) return;
+  const now = performance.now() - tk.start, btn = $(kind==='don'?'lane-btn-0':'lane-btn-1');
+  if (btn) { btn.classList.add('hit'); setTimeout(()=>btn.classList.remove('hit'), 80); }
+  let best = null, bestDt = 9999; tk.notes.forEach(n => { if (!n.hit && n.kind===kind) { const dt = Math.abs(n.time - now); if (dt < bestDt) { bestDt = dt; best = n; } } });
+  if (best && bestDt <= 230) {
+    best.hit = true; tk.combo++;
+    if (bestDt <= 110) { tk.great++; tk.score += 120; tk.judge = 'GREAT! +120'; }
+    else { tk.good++; tk.score += 70; tk.judge = 'GOOD +70'; }
+    tk.judgeT = now+400; SFX.star(tk.combo);
+  } else {
+    tk.combo = 0; tk.miss++; tk.score -= 25; tk.judge = 'MISS -25'; tk.judgeT = now+400; triggerPenalty(25,'MISS!');
+  }
+}
+function abortTaiko() { cancelAnimationFrame(tkRaf); tk = null; closeModal('modal-taiko'); }
+<!-- ... existing code ... -->
+let rx = null, rxRaf = null;
+function startRelaxGame(onFinish) {
+  rx = { round:1, total:5, score:0, pos:0.5, dir:1, speed:0.65, lastT:performance.now(), locked:false, onFinish };
+  setText('rx-round', '1 / 5'); setText('rx-score', '0 pt');
+  setText('rx-judge', '中央のミントゾーンでタップ！');
+  openModal('modal-relax');
+  const loop = (t) => {
+    if (!rx) return;
+    const dt = Math.min(0.05, (t - rx.lastT) / 1000); rx.lastT = t;
+    if (!rx.locked) {
+      rx.pos += rx.dir * rx.speed * dt;
+      if (rx.pos >= 1) { rx.pos = 1; rx.dir = -1; }
+      if (rx.pos <= 0) { rx.pos = 0; rx.dir = 1; }
+      const cur = $('rx-cursor'); if (cur) cur.style.left = `${rx.pos * 100}%`;
+      const cir = $('rx-circle');
+      if (cir) {
+        cir.style.transform = `scale(${0.86 + rx.pos * 0.42})`;
+        cir.textContent = rx.dir > 0 ? '吸って…' : '吐いて…';
+      }
+    }
+    rxRaf = requestAnimationFrame(loop);
+  };
+  rxRaf = requestAnimationFrame(loop);
+}
+function tapRelax() {
+  if (!rx || rx.locked) return;
+  rx.locked = true;
+  const dist = Math.abs(rx.pos - 0.5);
+  const cir = $('rx-circle');
+  if (dist <= 0.11) {
+    rx.score += 45; SFX.fanfare();
+    setText('rx-judge', '✨ PERFECT! +45pt（深い呼吸！）');
+  } else if (dist <= 0.25) {
+    rx.score += 25; SFX.ok();
+    setText('rx-judge', '👍 GOOD! +25pt');
+  } else {
+    SFX.click();
+    setText('rx-judge', '🫧 もう少し中央で！（+0pt）');
+    if (cir) { cir.classList.remove('shake-soft'); void cir.offsetWidth; cir.classList.add('shake-soft'); }
+  }
+  setText('rx-score', `${rx.score} pt`);
+  setTimeout(() => {
+    if (!rx) return;
+    if (rx.round < rx.total) {
+      rx.round++; rx.speed += 0.16; rx.locked = false; rx.lastT = performance.now();
+      setText('rx-round', `${rx.round} / ${rx.total}`);
+    } else {
+      cancelAnimationFrame(rxRaf); rxRaf = null;
+      const sc = rx.score, hpRecover = Math.min(65, 30 + Math.round(sc / 6));
+      const cb = rx.onFinish; rx = null;
+      closeModal('modal-relax');
+      cb(sc, -hpRecover);
+    }
+  }, 380);
+}
+function abortRelax() { cancelAnimationFrame(rxRaf); rxRaf = null; rx = null; closeModal('modal-relax'); }
+<!-- ... existing code ... -->
+let pg = null, pgRaf = null;
+function startPhotoGame(title, onFinish, actId) {
+  const isFast = (actId === 'mag_model' || actId === 'photobook');
+  const size = isFast ? 48 : 56;
+  const baseSpd = isFast ? 155 : 120;
+  pg = {
+    left:8, total:8, score:0, combo:0,
+    x:50, y:50, vx:baseSpd, vy:baseSpd * 0.78,
+    size, speedStep:isFast ? 20 : 14, lastT:performance.now(), onFinish
+  };
+  const t = $('pg-target'); if (t) { t.style.width = `${size}px`; t.style.height = `${size}px`; }
+  setText('pg-title', title); setText('pg-left','残り 8 枚'); setText('pg-score','0 pt'); setText('pg-judge','動く丸をタップして撮影！');
+  openModal('modal-photo');
+  const loop = (now) => {
+    if (!pg) return;
+    const arena = $('pg-arena'), target = $('pg-target');
+    if (arena && target) {
+      const dt = Math.min(0.05, (now - pg.lastT) / 1000); pg.lastT = now;
+      const w = arena.clientWidth || 340, h = arena.clientHeight || 220, r = pg.size / 2;
+      let px = (pg.x / 100) * w + pg.vx * dt;
+      let py = (pg.y / 100) * h + pg.vy * dt;
+      if (px < r) { px = r; pg.vx = Math.abs(pg.vx); }
+      if (px > w - r) { px = w - r; pg.vx = -Math.abs(pg.vx); }
+      if (py < r) { py = r; pg.vy = Math.abs(pg.vy); }
+      if (py > h - r) { py = h - r; pg.vy = -Math.abs(pg.vy); }
+      pg.x = (px / w) * 100; pg.y = (py / h) * 100;
+      target.style.left = `${pg.x}%`; target.style.top = `${pg.y}%`;
+    }
+    pgRaf = requestAnimationFrame(loop);
+  };
+  pgRaf = requestAnimationFrame(loop);
+}
+function hitPhotoTarget(e) {
+  e.stopPropagation(); if (!pg) return;
+  const target = $('pg-target'), arena = $('pg-arena');
+  const rect = target.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  const dx = (e.clientX || cx) - cx, dy = (e.clientY || cy) - cy;
+  const isPerfect = Math.hypot(dx, dy) <= rect.width * 0.28;
+  pg.combo++; pg.left--;
+  const pts = (isPerfect ? 120 : 80) + Math.min(40, (pg.combo - 1) * 5);
+  pg.score += pts; SFX.ok();
+  if (arena) { const fl = document.createElement('div'); fl.className = 'photo-flash'; arena.appendChild(fl); setTimeout(() => fl.remove(), 300); }
+  setText('pg-left', `残り ${pg.left} 枚`); setText('pg-score', `${pg.score} pt`);
+  setText('pg-judge', isPerfect ? `📸 PERFECT! +${pts}pt` : `✨ GOOD! +${pts}pt`);
+  // Speed up slightly & bounce direction
+  pg.vx = (Math.random() < 0.5 ? -1 : 1) * (Math.abs(pg.vx) + pg.speedStep);
+  pg.vy = (Math.random() < 0.5 ? -1 : 1) * (Math.abs(pg.vy) + pg.speedStep * 0.75);
+  if (pg.left <= 0) {
+    cancelAnimationFrame(pgRaf); pgRaf = null;
+    const cb=pg.onFinish, sc=pg.score; pg=null;
+    setTimeout(()=>{ closeModal('modal-photo'); cb(sc); }, 280);
+  }
+}
+function missPhotoAim() { if (!pg) return; pg.combo = 0; pg.score -= 20; setText('pg-score', `${pg.score} pt`); triggerPenalty(20,'枠外ミス！'); setText('pg-judge','枠外タップ！ -20pt'); }
+function abortPhoto() { cancelAnimationFrame(pgRaf); pgRaf = null; pg = null; closeModal('modal-photo'); }
+<!-- ... existing code ... -->
+let frm = null, frmTimer = null;
+function startFormationGame(title, onFinish) {
+  frm = { round:0, total:10, score:0, combo:0, target:-1, dummy:-1, maxTime:1.4, timeLeft:1.4, startT:0, reactList:[], locked:false, onFinish };
+  setText('frm-title', title); setText('frm-score','0 pt'); setText('frm-combo','0 COMBO'); setText('frm-avg','-- ms');
+  openModal('modal-formation'); nextFormationRound();
+}
+function nextFormationRound() {
+  if (!frm) return;
+  clearInterval(frmTimer);
+  frm.round++; frm.locked = false;
+  frm.maxTime = Math.max(0.8, 1.4 - (frm.round - 1) * 0.055);
+  frm.timeLeft = frm.maxTime; frm.startT = performance.now();
+  const isSoloDummy = (frm.round % 4 === 0);
+  if (isSoloDummy) {
+    frm.target = -1; frm.dummy = Math.floor(Math.random()*9);
+    setText('frm-judge', '✕ 赤はフェイント！触らずやり過ごせ！');
+  } else {
+    frm.target = Math.floor(Math.random()*9);
+    frm.dummy = (frm.round >= 3) ? ((frm.target + 1 + Math.floor(Math.random()*8)) % 9) : -1;
+    setText('frm-judge', frm.dummy >= 0 ? '⭐をタップ！✕は絶対に触るな！' : '⭐の立ち位置を瞬時にタップ！');
+  }
+  setText('frm-round', `${frm.round} / ${frm.total}`);
+  setHTML('frm-grid', Array.from({length:9}, (_,i) => {
+    const isT = i === frm.target, isD = i === frm.dummy;
+    const cls = isT ? 'target' : isD ? 'dummy' : '';
+    const lbl = isT ? `⭐ ${i+1}` : isD ? `✕ ${i+1}` : `${i+1}`;
+    return `<button class="form-cell ${cls}" onclick="hitFormation(${i})">${lbl}</button>`;
+  }).join(''));
+  frmTimer = setInterval(() => {
+    if (!frm || frm.locked) return;
+    frm.timeLeft = Math.max(0, frm.timeLeft - 0.05);
+    const bar = $('frm-tbar');
+    if (bar) { bar.style.width = `${(frm.timeLeft / frm.maxTime) * 100}%`; bar.classList.toggle('warn', frm.timeLeft <= 0.35); }
+    if (frm.timeLeft <= 0) {
+      frm.locked = true; clearInterval(frmTimer);
+      if (frm.target === -1) {
+        frm.combo++; frm.score += 40; SFX.ok();
+        setText('frm-judge', '✨ ナイス回避！ +40pt');
+      } else {
+        frm.combo = 0; frm.score -= 35; triggerPenalty(35, '⏰ 遅れ！');
+        setText('frm-judge', '⏰ 立ち位置遅れ！ -35pt');
+      }
+      updateFormationHud();
+      advanceFormation();
+    }
+  }, 50);
+}
+function updateFormationHud() {
+  if (!frm) return;
+  setText('frm-score', `${frm.score} pt`);
+  setText('frm-combo', `${frm.combo} COMBO`);
+  if (frm.reactList.length) {
+    const avg = Math.round(frm.reactList.reduce((a,b)=>a+b,0) / frm.reactList.length);
+    setText('frm-avg', `${avg} ms`);
+  }
+}
+function hitFormation(idx) {
+  if (!frm || frm.locked) return;
+  frm.locked = true; clearInterval(frmTimer);
+  const dt = Math.round(performance.now() - frm.startT);
+  const cells = document.querySelectorAll('#frm-grid .form-cell');
+  if (idx === frm.dummy) {
+    frm.combo = 0; frm.score -= 50; if (cells[idx]) cells[idx].classList.add('ng');
+    triggerPenalty(50, 'フェイント誤タップ！'); setText('frm-judge', '✕ ダミーに触った！ -50pt');
+  } else if (idx === frm.target) {
+    frm.reactList.push(dt); frm.combo++;
+    const pts = dt < 450 ? 140 : dt < 750 ? 95 : 55;
+    frm.score += pts; if (cells[idx]) cells[idx].classList.add('ok');
+    SFX.star(frm.combo);
+    setText('frm-judge', dt < 450 ? `⚡ 神速 ${dt}ms！ +${pts}pt` : dt < 750 ? `✨ ナイス ${dt}ms！ +${pts}pt` : `👍 セーフ ${dt}ms！ +${pts}pt`);
+  } else {
+    frm.combo = 0; frm.score -= 35; if (cells[idx]) cells[idx].classList.add('ng');
+    triggerPenalty(35, '立ち位置ミス！'); setText('frm-judge', '立ち位置ミス！ -35pt');
+  }
+  updateFormationHud();
+  advanceFormation();
+}
+function advanceFormation() {
+  setTimeout(() => {
+    if (!frm) return;
+    if (frm.round < frm.total) nextFormationRound();
+    else { const cb=frm.onFinish, sc=frm.score; frm=null; closeModal('modal-formation'); cb(sc); }
+  }, 360);
+}
+function abortFormation() { clearInterval(frmTimer); frm = null; closeModal('modal-formation'); }
+<!-- ... existing code ... -->
